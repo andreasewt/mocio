@@ -62,23 +62,21 @@ Hoje o **mocio** está configurado e validado para **TVs Samsung** na rede local
 
 ## Compilação
 
-Para gerar o executável (`mocio.exe`) no Windows com o **PyInstaller**, certifique-se de que todos os módulos (`mocio.py`, `dont_sleep.py`, `tv_ctrl.py` e `tray_ui.py`) e os recursos necessários estejam na pasta do projeto.
+Para gerar o executável (`mocio.exe`) no Windows a partir de `D:\Backup\Mocio\dev` com o **PyInstaller**, execute no PowerShell:
 
-Exemplo com **PyInstaller** (executável único em modo *windowed*, sem janela de console):
-
-```powershell
-pyinstaller --noconfirm --onefile --windowed --name mocio --add-data "mocio.ico;." mocio.py
+```
+pyinstaller --onefile --noconsole --clean --icon mocio.ico --name mocio --hidden-import tv_ctrl --hidden-import tray_ui --hidden-import dont_sleep --hidden-import pystray --hidden-import PIL --hidden-import samsungtvws --exclude-module tkinter --exclude-module unittest --exclude-module pydoc mocio.py
 ```
 
-Notas para compilação e execução:
+Notas sobre os parâmetros:
 
-* **Módulos locais:** o PyInstaller detecta automaticamente as importações diretas (`dont_sleep`, `tv_ctrl`, `tray_ui`). Se algum import for dinâmico ou falhar na análise, você pode forçar com `--hidden-import dont_sleep`.
-* **Arquivo `mocio.ini`:** o `mocio.exe` procura o `mocio.ini` na mesma pasta do executável (`BASE_DIR`), portanto mantenha o seu `mocio.ini` (e o `mocio.ico`, se usado) ao lado do `.exe` gerado.
-* **Limpeza de artefatos:** após gerar o binário em `dist\mocio.exe`, você pode remover as pastas temporárias `build` e o arquivo `mocio.spec` se não precisar deles.
+* **Imports ocultos (`--hidden-import`):** inclui `tv_ctrl`, `tray_ui`, `dont_sleep`, `pystray`, `PIL` e `samsungtvws`.
+* **Exclusões (`--exclude-module`):** remove módulos não utilizados (`tkinter`, `unittest`, `pydoc`) para manter o binário mais enxuto.
+* **Limpeza e saída (`--clean --onefile --noconsole`):** limpa o cache antes de gerar o executável único sem janela de console em `dist\mocio.exe`.
 
 ## Modelo de referência (`mocio.example.ini`)
 
-```ini
+```
 [MONITOR]
 time = 600
 poll_interval = 2.0
