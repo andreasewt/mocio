@@ -8,6 +8,7 @@ Utilitário em Python para Windows que monitora o tempo de ociosidade do computa
 - O programa não grava estado de ociosidade no `.ini` durante a execução.
 - A edição do arquivo é manual (ou aberta via **Editar ini** no menu do *tray*).
 - O campo `token` na seção `[TV]` é atualizado apenas quando você aciona explicitamente **Gerar token** no menu do *tray*.
+- Pode pausar o envio de comandos de energia quando o **Don't Sleep** estiver ativo (`by_enable=1` no `DontSleep.ini`), por meio do módulo `dont_sleep.py`.
 
 ## Seção `[MONITOR]` - Detecção de ociosidade e transições
 
@@ -19,6 +20,8 @@ Define quando o PC passa de `ATIVO` para `OCIOSO`, quando retorna a `ATIVO` e co
 - **`cooldown_seg`** *(número em segundos | ex.: `5.0`)*: intervalo mínimo obrigatório entre ações de comando para evitar disparos repetidos em curto espaço de tempo.
 - **`disable_power_on_idle`** *(booleano: `true`/`false` | ex.: `true`)*: quando `true`, impede o envio de comando de energia quando o PC entra no estado ocioso após ficar sem atividade pelo tempo configurado em `time`.
 - **`enable_power_on_return`** *(booleano: `true`/`false` | ex.: `true`)*: define se deve tentar enviar comando de energia quando o PC sai do estado ocioso e volta a ficar ativo.
+- **`dont_sleep_enabled`** *(booleano: `true`/`false` | ex.: `true`)*: quando `true`, verifica o estado do Don't Sleep antes de enviar comandos de energia e bloqueia o disparo se ele estiver habilitado.
+- **`dont_sleep_ini`** *(caminho de arquivo | ex.: `C:\Ferramentas\DontSleep\DontSleep.ini`)*: caminho completo para o arquivo `DontSleep.ini` monitorado pelo módulo `dont_sleep.py`. Se ficar vazio ou o arquivo não existir, a verificação não bloqueia ações.
 
 ## Seção `[TV]` - Conexão, identificação e regras da TV
 
@@ -57,6 +60,15 @@ Hoje o **mocio** está configurado e validado para **TVs Samsung** na rede local
 - **Outras marcas de TV:** não há garantia de funcionamento sem adaptar a camada de controle.
 - **Variações por modelo e firmware:** alguns comandos ou comportamentos (como Modo Arte ou estado de energia) podem variar conforme o ano e o firmware da TV Samsung.
 
+## Compilação
+
+Para gerar o executável (`mocio.exe`) no Windows com o **PyInstaller**, certifique-se de que todos os módulos (`mocio.py`, `dont_sleep.py`, `tv_ctrl.py` e `tray_ui.py`) e os recursos necessários estejam na pasta do projeto.
+
+Exemplo com **PyInstaller** (executável único em modo *windowed*, sem janela de console):
+
+```powershell
+pyinstaller --noconfirm --onefile --windowed --name mocio --add-data "mocio.ico;." mocio.py
+
 ## Modelo de referência (`mocio.example.ini`)
 
 ~~~~ini
@@ -67,6 +79,8 @@ return_tolerance = 3.0
 cooldown_seg = 5.0
 disable_power_on_idle = true
 enable_power_on_return = false
+dont_sleep_enabled = false
+dont_sleep_ini =
 
 [TV]
 ip = 192.0.2.50
