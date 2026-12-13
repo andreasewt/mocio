@@ -1,0 +1,14 @@
+# Build e executaveis
+build/
+dist/
+*.spec
+
+# Cache do Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Estado local / trava / token / configuracao local
+mocio.lock
+mocio.ini
+*.log

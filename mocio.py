@@ -1,0 +1,200 @@
+import configparser
+import ctypes
+from ctypes import wintypes
+import msvcrt
+from pathlib import Path
+import sys
+import threading
+import time
+
+BASE_DIR = (
+    Path(sys.executable).resolve().parent
+    if getattr(sys, "frozen", False)
+    else Path(__file__).resolve().parent
+)
+PATH_INI = BASE_DIR / "mocio.ini"
+
+DEFAULTS = {
+    "MONITOR": {
+        "time": "600",
+        "poll_interval": "2.0",
+        "return_tolerance": "3.0",
+        "cooldown_seg": "5.0",
+        "disable_power_on_idle": "true",
+        "enable_power_on_return": "true",
+    },
+    "TV": {
+        "ip": "192.168.15.26",
+        "mac": "",
+        "port": "8002",
+        "nome_app": "PCMS-Control",
+        "token": "",
+        "timeout_ws": "2.0",
+        "key_power": "KEY_POWER",
+        "skip_if_standby": "true",
+        "skip_if_art_on": "true",
+    },
+    "TRAY": {
+        "on_tray": "true",
+        "icon_path": "mocio.ico",
+        "name": "mocio",
+    },
+    "LOCK": {
+        "file": "mocio.lock",
+        "enabled": "true",
+    },
+}
+
+
+class LASTINPUTINFO(ctypes.Structure):
+  _fields_ = [("cbSize", wintypes.UINT), ("dwTime", wintypes.DWORD)]
+
+
+user32 = ctypes.windll.user32
+kernel32 = ctypes.windll.kernel32
+kernel32.GetTickCount64.restype = ctypes.c_ulonglong
+
+
+def _parse_bool(raw: str | None, fallback: bool) -> bool:
+  if raw is None:
+    return fallback
+  val = raw.strip().lower()
+  if val in ("true", "yes", "sim", "on"):
+    return True
+  if val in ("false", "no", "nao", "não", "off"):
+    return False
+  return fallback
+
+
+def _parse_float(raw: str | None, fallback: float, min_val: float | None = None) -> float:
+  if raw is None:
+    return fallback
+  try:
+    val = float(raw.strip().replace(",", "."))
+    if min_val is not None and val < min_val:
+      return fallback
+    return val
+  except ValueError:
+    return fallback
+
+
+def read_ini() -> configparser.ConfigParser:
+  cfg = configparser.ConfigParser()
+  if PATH_INI.exists():
+    cfg.read(PATH_INI, encoding="utf-8")
+  for section, keys in DEFAULTS.items():
+    if section not in cfg:
+      cfg[section] = {}
+    for key, val in keys.items():
+      if key not in cfg[section]:
+        cfg[section][key] = val
+  return cfg
+
+
+def get_idle_seconds() -> float:
+  lii = LASTINPUTINFO(cbSize=ctypes.sizeof(LASTINPUTINFO))
+  if not user32.GetLastInputInfo(ctypes.byref(lii)):
+    return 0.0
+  now_32 = int(kernel32.GetTickCount64()) & 0xFFFFFFFF
+  last_32 = int(lii.dwTime)
+  delta = (
+      (now_32 - last_32)
+      if now_32 >= last_32
+      else ((0x100000000 - last_32) + now_32)
+  )
+  return max(0.0, delta / 1000.0)
+
+
+def monitor_loop(stop_event: threading.Event, tray_icon=None) -> None:
+  state = 1
+  last_action_ts = 0.0
+
+  while not stop_event.is_set():
+    cfg = read_ini()
+    mon = cfg["MONITOR"]
+    limit = _parse_float(mon.get("time"), 600.0, min_val=0.0)
+    poll = _parse_float(mon.get("poll_interval"), 2.0, min_val=0.2)
+    tol = _parse_float(mon.get("return_tolerance"), 3.0, min_val=0.0)
+    cooldown = _parse_float(mon.get("cooldown_seg"), 5.0, min_val=0.0)
+    disable_idle = _parse_bool(mon.get("disable_power_on_idle"), True)
+    enable_return = _parse_bool(mon.get("enable_power_on_return"), True)
+
+    idle = get_idle_seconds()
+    new_state = state
+
+    if limit > 0 and state == 1 and idle >= limit:
+      new_state = 0
+    elif state == 0 and idle < tol:
+      new_state = 1
+
+    if new_state != state:
+      state = new_state
+      now = time.time()
+      should_act = (state == 0 and not disable_idle) or (state == 1 and enable_return)
+      if should_act and (now - last_action_ts) >= cooldown:
+        import tv_ctrl
+
+        if tv_ctrl.execute_power_action(dict(cfg["TV"]), is_idle=(state == 0)):
+          last_action_ts = time.time()
+
+    if tray_icon is not None:
+      name = cfg["TRAY"].get("name", "mocio").strip() or "mocio"
+      status = "ATIVO (1)" if state == 1 else "OCIOSO (0)"
+      tray_icon.title = f"{name} - {status} | {limit:g}s"
+
+    stop_event.wait(poll)
+
+
+def main() -> None:
+  cfg = read_ini()
+  lock_sec = cfg["LOCK"]
+  lock_file = None
+
+  if _parse_bool(lock_sec.get("enabled"), True):
+    raw_lock = lock_sec.get("file", "mocio.lock").strip() or "mocio.lock"
+    lpath = (
+        Path(raw_lock) if Path(raw_lock).is_absolute() else (BASE_DIR / raw_lock)
+    )
+    lock_file = open(lpath, "a+", encoding="utf-8")
+    try:
+      lock_file.seek(0)
+      if lock_file.tell() == 0:
+        lock_file.write("0")
+        lock_file.flush()
+      lock_file.seek(0)
+      msvcrt.locking(lock_file.fileno(), msvcrt.LK_NBLCK, 1)
+    except OSError:
+      lock_file.close()
+      sys.exit(0)
+
+  stop_event = threading.Event()
+  on_tray = _parse_bool(cfg["TRAY"].get("on_tray"), True)
+
+  try:
+    if on_tray:
+      import tray_ui
+
+      tray_ui.start_tray(
+          PATH_INI,
+          BASE_DIR,
+          read_ini,
+          lambda ic: monitor_loop(stop_event, ic),
+          stop_event,
+      )
+    else:
+      monitor_loop(stop_event, None)
+  except KeyboardInterrupt:
+    stop_event.set()
+  finally:
+    stop_event.set()
+    if lock_file:
+      try:
+        lock_file.seek(0)
+        msvcrt.locking(lock_file.fileno(), msvcrt.LK_UNLCK, 1)
+        lock_file.close()
+      except OSError:
+        pass
+
+
+if __name__ == "__main__":
+  main()
