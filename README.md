@@ -21,6 +21,7 @@ Define quando o PC passa de `ATIVO` para `OCIOSO`, quando retorna a `ATIVO` e co
 * **`disable_power_on_idle`** *(booleano: `true`/`false` | ex.: `true`)*: quando `true`, impede o envio de comando de energia quando o PC entra no estado ocioso após ficar sem atividade pelo tempo configurado em `time`.
 * **`enable_power_on_return`** *(booleano: `true`/`false` | ex.: `true`)*: define se deve tentar enviar comando de energia quando o PC sai do estado ocioso e volta a ficar ativo.
 * **`dont_sleep_enabled`** *(booleano: `true`/`false` | ex.: `true`)*: quando `true`, verifica o estado do Don't Sleep antes de enviar comandos de energia e bloqueia o disparo se ele estiver habilitado.
+* **`dont_sleep_exe`** *(nome ou caminho de executável | ex.: `DontSleep.exe`)*: nome do executável (ou caminho completo) do processo do Don't Sleep verificado pelo módulo `dont_sleep.py`. Se o processo não estiver em execução, a verificação não bloqueia ações.
 * **`dont_sleep_ini`** *(caminho de arquivo | ex.: `C:\Ferramentas\DontSleep\DontSleep.ini`)*: caminho completo para o arquivo `DontSleep.ini` monitorado pelo módulo `dont_sleep.py`. Se ficar vazio ou o arquivo não existir, a verificação não bloqueia ações.
 
 ## Seção `[TV]` - Conexão, identificação e regras da TV
@@ -62,16 +63,16 @@ Hoje o **mocio** está configurado e validado para **TVs Samsung** na rede local
 
 ## Compilação
 
-Para gerar o executável (`mocio.exe`) no Windows a partir de `D:\Backup\Mocio\dev` com o **PyInstaller**, execute no PowerShell:
+Para gerar o executável (`mocio.exe`) no Windows a partir da pasta raiz do projeto com **PyInstaller** (usando o `.venv` ativo), execute no PowerShell:
 
-```
-pyinstaller --onefile --noconsole --clean --icon mocio.ico --name mocio --hidden-import tv_ctrl --hidden-import tray_ui --hidden-import dont_sleep --hidden-import pystray --hidden-import PIL --hidden-import samsungtvws --exclude-module tkinter --exclude-module unittest --exclude-module pydoc mocio.py
+```powershell
+pyinstaller --onefile --noconsole --clean --icon mocio.ico --name mocio --hidden-import tv_ctrl --hidden-import tray_ui --hidden-import dont_sleep --hidden-import pystray --hidden-import PIL --hidden-import samsungtvws --exclude-module tkinter --exclude-module unittest --exclude-module pydoc --exclude-module sqlite3 mocio.py
 ```
 
 Notas sobre os parâmetros:
 
 * **Imports ocultos (`--hidden-import`):** inclui `tv_ctrl`, `tray_ui`, `dont_sleep`, `pystray`, `PIL` e `samsungtvws`.
-* **Exclusões (`--exclude-module`):** remove módulos não utilizados (`tkinter`, `unittest`, `pydoc`) para manter o binário mais enxuto.
+* **Exclusões (`--exclude-module`):** remove módulos não utilizados (`tkinter`, `unittest`, `pydoc`, `sqlite3`) para manter o binário mais enxuto.
 * **Limpeza e saída (`--clean --onefile --noconsole`):** limpa o cache antes de gerar o executável único sem janela de console em `dist\mocio.exe`.
 
 ## Modelo de referência (`mocio.example.ini`)
@@ -85,7 +86,8 @@ cooldown_seg = 5.0
 disable_power_on_idle = true
 enable_power_on_return = false
 dont_sleep_enabled = false
-dont_sleep_ini =
+dont_sleep_exe = DontSleep_x64_p.exe
+dont_sleep_ini = C:\path\DontSleep.ini
 
 [TV]
 ip = 192.0.2.50

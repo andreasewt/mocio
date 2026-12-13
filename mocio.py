@@ -1,11 +1,18 @@
 import configparser
+import copy
 import ctypes
 from ctypes import wintypes
 import msvcrt
 from pathlib import Path
 import sys
 import threading
-import time
+
+_INI_CACHE: dict = {
+    "path": None,
+    "mtime_ns": None,
+    "size": None,
+    "parser": None,
+}
 
 BASE_DIR = (
     Path(sys.executable).resolve().parent
@@ -23,6 +30,7 @@ DEFAULTS = {
         "disable_power_on_idle": "true",
         "enable_power_on_return": "true",
         "dont_sleep_enabled": "true",
+        "dont_sleep_exe": "DontSleep_x64_p.exe",
         "dont_sleep_ini": "",
     },
     "TV": {
@@ -80,10 +88,7 @@ def _parse_float(raw: str | None, fallback: float, min_val: float | None = None)
         return fallback
 
 
-def read_ini() -> configparser.ConfigParser:
-    cfg = configparser.ConfigParser()
-    if PATH_INI.exists():
-        cfg.read(PATH_INI, encoding="utf-8")
+def _apply_defaults(cfg: configparser.ConfigParser) -> configparser.ConfigParser:
     for section, keys in DEFAULTS.items():
         if section not in cfg:
             cfg[section] = {}
@@ -91,6 +96,42 @@ def read_ini() -> configparser.ConfigParser:
             if key not in cfg[section]:
                 cfg[section][key] = val
     return cfg
+
+
+def read_ini_cached(ini_path: Path = PATH_INI) -> configparser.ConfigParser:
+    resolved = ini_path.resolve()
+    try:
+        stat = resolved.stat()
+        mtime_ns = stat.st_mtime_ns
+        size = stat.st_size
+    except OSError:
+        mtime_ns = None
+        size = None
+
+    if (
+        mtime_ns is not None
+        and _INI_CACHE["path"] == resolved
+        and _INI_CACHE["mtime_ns"] == mtime_ns
+        and _INI_CACHE["size"] == size
+        and _INI_CACHE["parser"] is not None
+    ):
+        return copy.deepcopy(_INI_CACHE["parser"])
+
+    parser = configparser.ConfigParser()
+    if resolved.exists():
+        parser.read(resolved, encoding="utf-8")
+    _apply_defaults(parser)
+
+    if mtime_ns is not None:
+        _INI_CACHE["path"] = resolved
+        _INI_CACHE["mtime_ns"] = mtime_ns
+        _INI_CACHE["size"] = size
+        _INI_CACHE["parser"] = copy.deepcopy(parser)
+    return parser
+
+
+def read_ini() -> configparser.ConfigParser:
+    return read_ini_cached(PATH_INI)
 
 
 def get_idle_seconds() -> float:
@@ -108,13 +149,14 @@ def get_idle_seconds() -> float:
 
 
 def monitor_loop(stop_event: threading.Event, tray_icon=None) -> None:
+    import time
     import dont_sleep
 
     state = 1
     last_action_ts = 0.0
 
     while not stop_event.is_set():
-        cfg = read_ini()
+        cfg = read_ini_cached(PATH_INI)
         mon = cfg["MONITOR"]
         limit = _parse_float(mon.get("time"), 600.0, min_val=0.0)
         poll = _parse_float(mon.get("poll_interval"), 2.0, min_val=0.2)
@@ -147,14 +189,14 @@ def monitor_loop(stop_event: threading.Event, tray_icon=None) -> None:
 
         if tray_icon is not None:
             name = cfg["TRAY"].get("name", "mocio").strip() or "mocio"
-            status = "ATIVO (1)" if state == 1 else "OCIOSO (0)"
+            status = "Active (1)" if state == 1 else "Idle (0)"
             tray_icon.title = f"{name} - {status} | {limit:g}s"
 
         stop_event.wait(poll)
 
 
 def main() -> None:
-    cfg = read_ini()
+    cfg = read_ini_cached(PATH_INI)
     lock_sec = cfg["LOCK"]
     lock_file = None
 
