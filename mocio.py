@@ -53,6 +53,11 @@ DEFAULTS = {
         "file": "mocio.lock",
         "enabled": "true",
     },
+    "LOG": {
+        "enabled": "true",
+        "file": "mocio.log",
+        "max_entries": "500",
+    },
 }
 
 
@@ -81,6 +86,18 @@ def _parse_float(raw: str | None, fallback: float, min_val: float | None = None)
         return fallback
     try:
         val = float(raw.strip().replace(",", "."))
+        if min_val is not None and val < min_val:
+            return fallback
+        return val
+    except ValueError:
+        return fallback
+
+
+def _parse_int(raw: str | None, fallback: int, min_val: int | None = None) -> int:
+    if raw is None:
+        return fallback
+    try:
+        val = int(raw.strip())
         if min_val is not None and val < min_val:
             return fallback
         return val
@@ -151,6 +168,8 @@ def get_idle_seconds() -> float:
 def monitor_loop(stop_event: threading.Event, tray_icon=None) -> None:
     import time
     import dont_sleep
+    import tv_ctrl
+    from logger_util import write_log
 
     state = 1
     last_action_ts = 0.0
@@ -165,7 +184,13 @@ def monitor_loop(stop_event: threading.Event, tray_icon=None) -> None:
         disable_idle = _parse_bool(mon.get("disable_power_on_idle"), True)
         enable_return = _parse_bool(mon.get("enable_power_on_return"), True)
         ds_enabled = _parse_bool(mon.get("dont_sleep_enabled"), True)
+        ds_exe = (mon.get("dont_sleep_exe") or "").strip()
         ds_ini = (mon.get("dont_sleep_ini") or "").strip()
+
+        log_sec = cfg["LOG"]
+        log_enabled = _parse_bool(log_sec.get("enabled"), True)
+        log_file = (log_sec.get("file") or "mocio.log").strip() or "mocio.log"
+        log_max = _parse_int(log_sec.get("max_entries"), 500, min_val=1)
 
         idle = get_idle_seconds()
         new_state = state
@@ -179,12 +204,38 @@ def monitor_loop(stop_event: threading.Event, tray_icon=None) -> None:
             state = new_state
             now = time.time()
             should_act = (state == 0 and not disable_idle) or (state == 1 and enable_return)
-            ds_blocked = ds_enabled and dont_sleep.is_dont_sleep_enabled(ds_ini)
+            ds_blocked = ds_enabled and dont_sleep.is_dont_sleep_enabled(ds_ini, ds_exe)
+
+            write_log(
+                BASE_DIR,
+                log_file,
+                log_max,
+                "INFO",
+                f"state={state} idle={idle:.1f}s should_act={should_act} ds_blocked={ds_blocked}",
+                enabled=log_enabled,
+            )
+
+            if ds_blocked:
+                write_log(
+                    BASE_DIR,
+                    log_file,
+                    log_max,
+                    "INFO",
+                    f"blocked by Don't Sleep exe={ds_exe or 'DontSleep_x64_p.exe'} ini={ds_ini}",
+                    enabled=log_enabled,
+                )
 
             if should_act and not ds_blocked and (now - last_action_ts) >= cooldown:
-                import tv_ctrl
-
-                if tv_ctrl.execute_power_action(dict(cfg["TV"]), is_idle=(state == 0)):
+                ok = tv_ctrl.execute_power_action(dict(cfg["TV"]), is_idle=(state == 0))
+                write_log(
+                    BASE_DIR,
+                    log_file,
+                    log_max,
+                    "INFO" if ok else "WARN",
+                    f"power_action is_idle={state == 0} result={ok}",
+                    enabled=log_enabled,
+                )
+                if ok:
                     last_action_ts = time.time()
 
         if tray_icon is not None:

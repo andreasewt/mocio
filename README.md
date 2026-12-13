@@ -6,8 +6,8 @@ Utilitário em Python para Windows que monitora o tempo de ociosidade do computa
 
 * Toda a configuração fica centralizada no arquivo `mocio.ini`.
 * O programa não grava estado de ociosidade no `.ini` durante a execução.
-* A edição do arquivo é manual (ou aberta via **Editar ini** no menu do *tray*).
-* O campo `token` na seção `[TV]` é atualizado apenas quando você aciona explicitamente **Gerar token** no menu do *tray*.
+* A edição do arquivo é manual (ou aberta via **Edit ini** no menu do *tray*).
+* O campo `token` na seção `[TV]` é atualizado apenas quando você aciona explicitamente **Get token** no menu do *tray*.
 * Pode pausar o envio de comandos de energia quando o **Don't Sleep** estiver ativo (`by_enable=1` no `DontSleep.ini`), por meio do módulo `dont_sleep.py`.
 
 ## Seção `[MONITOR]` - Detecção de ociosidade e transições
@@ -21,7 +21,7 @@ Define quando o PC passa de `ATIVO` para `OCIOSO`, quando retorna a `ATIVO` e co
 * **`disable_power_on_idle`** *(booleano: `true`/`false` | ex.: `true`)*: quando `true`, impede o envio de comando de energia quando o PC entra no estado ocioso após ficar sem atividade pelo tempo configurado em `time`.
 * **`enable_power_on_return`** *(booleano: `true`/`false` | ex.: `true`)*: define se deve tentar enviar comando de energia quando o PC sai do estado ocioso e volta a ficar ativo.
 * **`dont_sleep_enabled`** *(booleano: `true`/`false` | ex.: `true`)*: quando `true`, verifica o estado do Don't Sleep antes de enviar comandos de energia e bloqueia o disparo se ele estiver habilitado.
-* **`dont_sleep_exe`** *(nome ou caminho de executável | ex.: `DontSleep.exe`)*: nome do executável (ou caminho completo) do processo do Don't Sleep verificado pelo módulo `dont_sleep.py`. Se o processo não estiver em execução, a verificação não bloqueia ações.
+* **`dont_sleep_exe`** *(nome ou caminho de executável | ex.: `DontSleep_x64_p.exe`)*: nome do executável (ou caminho completo) do processo do Don't Sleep verificado pelo módulo `dont_sleep.py`. Se o processo não estiver em execução, a verificação não bloqueia ações.
 * **`dont_sleep_ini`** *(caminho de arquivo | ex.: `C:\Ferramentas\DontSleep\DontSleep.ini`)*: caminho completo para o arquivo `DontSleep.ini` monitorado pelo módulo `dont_sleep.py`. Se ficar vazio ou o arquivo não existir, a verificação não bloqueia ações.
 
 ## Seção `[TV]` - Conexão, identificação e regras da TV
@@ -32,7 +32,7 @@ Define os dados de rede da TV, autenticação e filtros de segurança antes do e
 * **`mac`** *(texto / endereço MAC | ex.: `00:11:22:33:44:55`)*: endereço físico (`MAC`) da TV na rede, usado para identificação do aparelho e cenários de rede/despertar quando aplicável.
 * **`port`** *(inteiro | ex.: `8002`)*: porta de comunicação WebSocket/API da TV (tipicamente `8002` em modelos Samsung recentes).
 * **`nome_app`** *(texto | ex.: `PCMS-Control`)*: nome do cliente/aplicação informado à TV durante a conexão e pareamento.
-* **`token`** *(texto | inicialmente vazio)*: token de autenticação obtido no pareamento com a TV, atualizado apenas ao clicar em **Gerar token** no menu do *tray*.
+* **`token`** *(texto | inicialmente vazio)*: token de autenticação obtido no pareamento com a TV, atualizado apenas ao clicar em **Get token** no menu do *tray*.
 * **`timeout_ws`** *(número em segundos | ex.: `2.0`)*: tempo limite de espera para resposta de rede/WebSocket antes de abortar a tentativa.
 * **`key_power`** *(texto | ex.: `KEY_POWER`)*: código da tecla remota enviada para controle de energia (padrão: `KEY_POWER`).
 * **`skip_if_standby`** *(booleano: `true`/`false` | ex.: `true`)*: quando `true`, não envia comando ao entrar em ociosidade se a TV já estiver em *standby* ou sem resposta confiável de estado.
@@ -42,7 +42,7 @@ Define os dados de rede da TV, autenticação e filtros de segurança antes do e
 
 Controla a exibição do ícone na bandeja do sistema ao lado do relógio.
 
-* **`on_tray`** *(booleano: `true`/`false` | ex.: `true`)*: quando `true`, exibe o ícone na bandeja do sistema com o menu (**Editar ini**, **Gerar token** e **Sair**). Quando `false`, não exibe o ícone no *tray* e evita carregar recursos gráficos do *tray*.
+* **`on_tray`** *(booleano: `true`/`false` | ex.: `true`)*: quando `true`, exibe o ícone na bandeja do sistema com o menu (**Edit ini**, **Get token** e **Exit**). Quando `false`, não exibe o ícone no *tray* e evita carregar recursos gráficos do *tray*.
 * **`icon_path`** *(caminho de arquivo | ex.: `mocio.ico`)*: caminho do ícone `.ico` (relativo à pasta do executável/script ou absoluto). Se não existir, usa um ícone simples de contingência.
 * **`name`** *(texto | ex.: `mocio`)*: nome exibido na identificação do ícone e no texto ao passar o mouse (*tooltip*).
 
@@ -52,6 +52,14 @@ Impede que múltiplas instâncias do programa rodem simultaneamente.
 
 * **`enabled`** *(booleano: `true`/`false` | ex.: `true`)*: ativa ou desativa o bloqueio de instância única.
 * **`file`** *(caminho de arquivo | ex.: `mocio.lock`)*: nome ou caminho do arquivo de trava usado para manter o bloqueio exclusivo enquanto o processo está ativo.
+
+## Seção `[LOG]` - Registro de eventos para análise
+
+Controla a gravação de eventos relevantes em arquivo com retenção por quantidade de registros.
+
+* **`enabled`** *(booleano: `true`/`false` | ex.: `true`)*: ativa ou desativa a gravação do arquivo de log.
+* **`file`** *(caminho de arquivo | ex.: `mocio.log`)*: nome ou caminho do arquivo de log (relativo à pasta do executável/script ou absoluto).
+* **`max_entries`** *(inteiro | ex.: `500`)*: quantidade máxima de linhas mantidas no arquivo de log, descartando os registros mais antigos ao ultrapassar o limite.
 
 ## Compatibilidade atual
 
@@ -63,21 +71,24 @@ Hoje o **mocio** está configurado e validado para **TVs Samsung** na rede local
 
 ## Compilação
 
-Para gerar o executável (`mocio.exe`) no Windows a partir da pasta raiz do projeto com **PyInstaller** (usando o `.venv` ativo), execute no PowerShell:
+Para compilar o executável (`mocio.exe`) no Windows a partir da pasta raiz do projeto usando **PyInstaller** com o `.venv` ativo, execute no PowerShell:
 
 ```powershell
-pyinstaller --onefile --noconsole --clean --icon mocio.ico --name mocio --hidden-import tv_ctrl --hidden-import tray_ui --hidden-import dont_sleep --hidden-import pystray --hidden-import PIL --hidden-import samsungtvws --exclude-module tkinter --exclude-module unittest --exclude-module pydoc --exclude-module sqlite3 mocio.py
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\.venv\Scripts\Activate.ps1
+pyinstaller --onefile --noconsole --clean --icon mocio.ico --name mocio --hidden-import tv_ctrl --hidden-import tray_ui --hidden-import dont_sleep --hidden-import logger_util --hidden-import pystray --hidden-import PIL --hidden-import samsungtvws --exclude-module tkinter --exclude-module unittest --exclude-module pydoc --exclude-module sqlite3 mocio.py
 ```
 
 Notas sobre os parâmetros:
 
-* **Imports ocultos (`--hidden-import`):** inclui `tv_ctrl`, `tray_ui`, `dont_sleep`, `pystray`, `PIL` e `samsungtvws`.
+* **Imports ocultos (`--hidden-import`):** inclui `tv_ctrl`, `tray_ui`, `dont_sleep`, `logger_util`, `pystray`, `PIL` e `samsungtvws`.
 * **Exclusões (`--exclude-module`):** remove módulos não utilizados (`tkinter`, `unittest`, `pydoc`, `sqlite3`) para manter o binário mais enxuto.
 * **Limpeza e saída (`--clean --onefile --noconsole`):** limpa o cache antes de gerar o executável único sem janela de console em `dist\mocio.exe`.
+* **Opcional: usar `--onedir` ao invés de `--onefile`:** gera o executável menor com dependências em pasta `dist\mocio\mocio.exe` ao invés de só um arquivo.
 
 ## Modelo de referência (`mocio.example.ini`)
 
-```
+```ini
 [MONITOR]
 time = 600
 poll_interval = 2.0
@@ -108,6 +119,11 @@ name = mocio
 [LOCK]
 file = mocio.lock
 enabled = true
+
+[LOG]
+enabled = true
+file = mocio.log
+max_entries = 500
 ```
 
 ## Licença
