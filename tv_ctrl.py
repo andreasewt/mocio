@@ -4,6 +4,8 @@ import ssl
 import time
 import urllib.request
 
+from logger_util import write_log
+
 
 def _is_true(raw: str | None, fallback: bool) -> bool:
     if raw is None:
@@ -44,9 +46,31 @@ def _connect_ws(tv_cfg: dict, timeout: float):
     )
 
 
+def _is_tv_off_state(p_state: str | None) -> bool:
+    if not p_state:
+        return False
+    return p_state.strip().lower() in ("standby", "off", "poweroff")
+
+
+def _read_art_mode_on(tv) -> tuple[bool | None, str | None]:
+    try:
+        raw_art = tv.art().get_artmode()
+        if isinstance(raw_art, str):
+            norm = raw_art.strip().lower()
+            if norm in ("on", "true", "1"):
+                return True, norm
+            if norm in ("off", "false", "0"):
+                return False, norm
+            return None, norm
+        return bool(raw_art), str(raw_art)
+    except Exception as exc:
+        return None, f"error:{exc}"
+
+
 def execute_power_action(tv_cfg: dict, is_idle: bool) -> bool:
     ip = tv_cfg.get("ip", "").strip()
     if not ip:
+        write_log("INFO", f"tv_ctrl skip reason=missing_ip is_idle={is_idle}")
         return False
 
     port = int(str(tv_cfg.get("port", "8002")).strip() or "8002")
@@ -55,31 +79,48 @@ def execute_power_action(tv_cfg: dict, is_idle: bool) -> bool:
     skip_art = _is_true(tv_cfg.get("skip_if_art_on"), True)
     key = tv_cfg.get("key_power", "KEY_POWER").strip() or "KEY_POWER"
 
-    if is_idle and skip_standby:
-        p_state = get_tv_power_fast(ip, port, timeout)
-        if p_state in ("standby", None):
+    p_state = get_tv_power_fast(ip, port, timeout)
+    tv_is_off = _is_tv_off_state(p_state)
+
+    if is_idle:
+        if skip_standby and (p_state is None or tv_is_off):
+            write_log(
+                "INFO",
+                f"tv_ctrl skip reason=idle_standby_or_unknown is_idle={is_idle} power_state={p_state}",
+            )
+            return False
+    else:
+        if not tv_is_off:
+            write_log(
+                "INFO",
+                f"tv_ctrl skip reason=return_tv_not_off is_idle={is_idle} power_state={p_state}",
+            )
             return False
 
     tv = _connect_ws(tv_cfg, timeout)
     try:
-        if is_idle and skip_art:
-            try:
-                raw_art = tv.art().get_artmode()
-                art_on = (
-                    raw_art.strip().lower() == "on"
-                    if isinstance(raw_art, str)
-                    else bool(raw_art)
+        if skip_art:
+            art_on, art_raw = _read_art_mode_on(tv)
+            if art_on is None or art_on:
+                write_log(
+                    "INFO",
+                    f"tv_ctrl skip reason=art_mode_on_or_unknown is_idle={is_idle} power_state={p_state} art={art_raw}",
                 )
-                if art_on:
-                    return False
-            except Exception:
                 return False
 
         tv.open()
         tv.send_key(key)
         time.sleep(0.1)
+        write_log(
+            "INFO",
+            f"tv_ctrl sent key={key} is_idle={is_idle} power_state={p_state}",
+        )
         return True
-    except Exception:
+    except Exception as exc:
+        write_log(
+            "INFO",
+            f"tv_ctrl error key={key} is_idle={is_idle} power_state={p_state} err={exc}",
+        )
         return False
     finally:
         try:
@@ -96,8 +137,9 @@ def pair_and_update_token(tv_cfg: dict, ini_path: Path) -> None:
         new_token = getattr(tv, "token", None)
         if new_token and str(new_token).strip():
             _write_token_line(ini_path, str(new_token).strip())
-    except Exception:
-        pass
+            write_log("INFO", "tv_ctrl token updated")
+    except Exception as exc:
+        write_log("INFO", f"tv_ctrl token_pair error err={exc}")
     finally:
         try:
             tv.close()
