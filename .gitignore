@@ -11,4 +11,5 @@ __pycache__/
 # Estado local / trava / token / configuracao local
 mocio.lock
 mocio.ini
+mocio.png
 *.log
